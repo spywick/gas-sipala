@@ -128,3 +128,60 @@ function rowStillMatches_(rowValues, headers, expected, keyA, keyB) {
   var clean = function (s) { return String(s || '').replace(/^'/, '').trim(); };
   return get(keyA) === clean(expected[keyA]) && get(keyB) === clean(expected[keyB]);
 }
+
+/**
+ * Mengambil daftar foto dari folder Google Drive berdasarkan link dokumentasi
+ * @param {string} linkUrl - Tautan folder Google Drive pada kolom link_dokumentasi
+ * @return {Object} Status, pesan error (jika ada), dan array daftar foto
+ */
+function getDokumentasiPhotos(linkUrl) {
+  try {
+    // Validasi awal jika link dokumentasi kosong
+    if (!linkUrl) {
+      return { status: false, message: 'Link dokumentasi kosong.', photos: [] };
+    }
+
+    // Bersihkan spasi berlebih dan ubah ke string
+    var urlStr = String(linkUrl).trim();
+
+    // Ekstrak ID folder dari format URL /folders/ID atau parameter ?id=ID / &id=ID
+    var folderMatch = urlStr.match(/\/folders\/([a-zA-Z0-9_-]+)/) || urlStr.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+
+    // Kembalikan pesan error jika ID folder tidak berhasil dikenali dari tautan
+    if (!folderMatch || !folderMatch[1]) {
+      return { status: false, message: 'ID folder Google Drive tidak dikenali dari tautan.', photos: [] };
+    }
+
+    // Ambil objek folder Google Drive dan iterasi seluruh file di dalamnya
+    var folder = DriveApp.getFolderById(folderMatch[1]);
+    var files = folder.getFiles();
+    var photos = [];
+
+    while (files.hasNext()) {
+      var file = files.next();
+      var mimeType = file.getMimeType() || '';
+
+      // Filter hanya file bertipe gambar (image/jpeg, image/png, dll.)
+      if (mimeType.indexOf('image/') === 0) {
+        var fileId = file.getId();
+        photos.push({
+          id: fileId, // ID unik file di Google Drive
+          name: file.getName(), // Nama file foto
+          thumb: 'https://lh3.googleusercontent.com/d/' + fileId + '=w600', // URL thumbnail untuk grid galeri
+          url: 'https://lh3.googleusercontent.com/d/' + fileId + '=w1600', // URL ukuran lebih besar
+          viewUrl: file.getUrl() // Tautan asli file di Google Drive saat diklik
+        });
+      }
+    }
+
+    // Urutkan daftar foto berdasarkan nama file secara alfabetis
+    photos.sort(function (a, b) {
+      return a.name.localeCompare(b.name, 'id', { sensitivity: 'base' });
+    });
+
+    return { status: true, photos: photos };
+  } catch (err) {
+    // Tangani error (misalnya folder tidak ditemukan atau izin akses belum diberikan)
+    return { status: false, message: 'Gagal memuat foto dari Google Drive: ' + err.message, photos: [] };
+  }
+}

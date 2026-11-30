@@ -1,0 +1,247 @@
+<!-- Template UI Moodbooster & Tracker Mood Pegawai -->
+<div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 space-y-6">
+  <!-- Header & Moodbooster Utama Hari Ini -->
+  <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-6 border-b border-slate-100">
+    <div>
+      <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+        Suasana Hati Pegawai Hari Ini
+      </h3>
+      <p class="text-xs text-slate-500 mt-1">Ekspresikan perasaanmu hari ini secara anonim!</p>
+    </div>
+
+    <!-- Bagian Kanan: Moodbooster Utama & Tombol Refresh -->
+    <div class="flex items-center space-x-3 w-full md:w-auto justify-between md:justify-start">
+      <div class="bg-gradient-to-r from-blue-500 to-indigo-600 text-white px-4 py-2.5 rounded-xl flex items-center space-x-3 shadow-md shadow-blue-500/20 flex-1 md:flex-initial">
+        <div class="text-2xl">{{ getMoodEmoji(moodData.dominantMood) }}</div>
+        <div>
+          <p class="text-[10px] uppercase font-bold tracking-wider text-blue-100">Moodbooster Utama</p>
+          <p class="text-sm font-extrabold capitalize">{{ moodData.totalVotes > 0 ? moodData.dominantMood + ' (' + (moodData.percentages[moodData.dominantMood] || 0) + '%)' : 'Belum ada suara' }}</p>
+        </div>
+      </div>
+
+      <button
+        @click="fetchMoodData"
+        title="Muat ulang data terbaru"
+        class="bg-white hover:bg-emerald-50 text-emerald-600 px-4 py-3.5 rounded-xl transition flex items-center justify-center border border-emerald-300 shadow-sm flex-shrink-0 self-stretch">
+        <svg :class="{'animate-spin text-emerald-600': isChatLoading}" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- FORM INPUT MOOD -->
+  <div class="bg-slate-50 p-5 rounded-xl border border-slate-200/60 space-y-4">
+    <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Bagaimana Perasaanmu Hari Ini?</h4>
+
+    <div class="grid grid-cols-5 gap-2 sm:gap-3">
+      <button
+        v-for="item in moodOptions"
+        :key="item.value"
+        @click="selectedMood = item.value"
+        :class="selectedMood === item.value ? 'bg-white border-2 border-blue-500 shadow-md scale-105' : 'bg-white border border-slate-200 hover:border-slate-300'"
+        class="p-3 rounded-xl flex flex-col items-center justify-center transition-all duration-200 group">
+        <span class="text-2xl sm:text-3xl group-hover:scale-110 transition-transform">{{ item.emoji }}</span>
+        <span class="text-[11px] font-semibold text-slate-600 mt-1 capitalize">{{ item.label }}</span>
+      </button>
+    </div>
+
+    <div v-if="selectedMood" class="space-y-4 pt-2 transition-all">
+      <div class="space-y-1.5">
+        <label class="text-xs font-medium text-slate-700 flex items-center justify-between">
+          <span>Kenapa Anda <strong class="text-blue-600 capitalize">{{ getSelectedLabel() }} {{ getMoodEmoji(selectedMood) }}</strong> hari ini? <span class="text-red-500">*Wajib min. 3 kata</span></span>
+          <span :class="wordCount >= 3 ? 'text-emerald-600 font-bold' : 'text-amber-600'" class="text-[10px]">{{ wordCount }}/3 kata minimum</span>
+        </label>
+        <input
+          v-model="pesanAnonim"
+          type="text"
+          maxlength="150"
+          placeholder="Tuliskan curhatan atau alasan singkat di sini..."
+          class="w-full text-xs px-3.5 py-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+        />
+      </div>
+
+      <div class="flex items-center space-x-2">
+        <button
+          @click="submitUserMood"
+          :disabled="wordCount < 3 || isLoading"
+          class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center justify-center space-x-2">
+          <span v-if="isLoading">Menyimpan...</span>
+          <span v-else>Kirim Perasaan Hari Ini 🚀</span>
+        </button>
+
+        <button
+          @click="cancelMoodSelection"
+          type="button"
+          class="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-semibold transition border border-slate-200">
+          Batal
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- REKAP PERSENTASE & AKUMULASI MOOD -->
+  <div class="space-y-3 pt-2">
+    <div class="flex items-center justify-between">
+      <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">📊 Persentase & Statistik Mood Hari Ini</h4>
+      <span class="text-xs text-slate-500 font-medium">Total Responden: {{ moodData.totalVotes }} suara</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+      <div v-for="item in sortedMoodOptions" :key="item.value" class="bg-slate-50 p-3 rounded-xl border border-slate-100 flex flex-col justify-between transition-all duration-300">
+        <div class="flex items-center justify-between">
+          <span class="text-xl">{{ item.emoji }}</span>
+          <span class="text-xs font-bold text-slate-700">{{ moodData.percentages[item.value] || 0 }}%</span>
+        </div>
+        <div class="mt-2">
+          <div class="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+            <div class="bg-blue-500 h-full transition-all duration-500" :style="{ width: (moodData.percentages[item.value] || 0) + '%' }"></div>
+          </div>
+          <p class="text-[10px] text-slate-400 mt-1 text-right">{{ moodData.counts[item.value] || 0 }} Suara</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PESAN ANONIM HARI INI -->
+  <div class="pt-2">
+    <div class="flex justify-between items-center mb-2.5">
+      <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">💬 Pojok Curhat & Pesan Tim</h4>
+      <span class="text-[10px] text-slate-400 font-medium bg-slate-100 px-2 py-0.5 rounded-full">Anonim</span>
+    </div>
+
+    <div class="max-h-60 overflow-y-auto pr-1 space-y-2.5 relative">
+      <div v-if="isChatLoading" class="py-10 flex flex-col items-center justify-center space-y-2 bg-slate-50 rounded-xl border border-slate-100">
+        <div class="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+        <span class="text-xs text-slate-500 font-medium">Memuat curhatan terbaru...</span>
+      </div>
+
+      <template v-else-if="moodData.recentQuotes && moodData.recentQuotes.length > 0">
+        <div v-for="(quote, idx) in moodData.recentQuotes" :key="idx" class="p-3 bg-slate-50 rounded-xl border border-slate-100 space-y-1.5 transition-all">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-1.5">
+              <span class="text-xs">{{ getMoodEmoji(quote.mood) }}</span>
+              <span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">{{ quote.mood }}</span>
+            </div>
+            <span class="text-[10px] text-slate-400 font-medium bg-slate-200/60 px-1.5 py-0.5 rounded">{{ quote.time }}</span>
+          </div>
+          <p class="text-xs text-slate-700 italic">"{{ quote.text }}"</p>
+        </div>
+      </template>
+
+      <div v-else class="text-center py-8 text-slate-400 text-xs bg-slate-50 rounded-xl border border-slate-100">
+        Belum ada pesan anonim hari ini. Yuk jadi yang pertama!
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Modul logika fitur mood agar mudah dipakai ulang atau digabung ke PageBeranda
+  const MoodFeature = {
+    createState() {
+      const { ref, computed } = Vue;
+
+      const selectedMood = ref('');
+      const pesanAnonim = ref('');
+      const isLoading = ref(false);
+      const isChatLoading = ref(false);
+
+      const moodOptions = [
+        { value: 'semangat', label: 'Semangat', emoji: '🔥' },
+        { value: 'senang', label: 'Senang', emoji: '😊' },
+        { value: 'biasa', label: 'Biasa Aja', emoji: '😐' },
+        { value: 'sedih', label: 'Sedih', emoji: '😢' },
+        { value: 'gakmood', label: 'Gak Mood', emoji: '😡' }
+      ];
+
+      const moodData = ref({
+        totalVotes: 0,
+        counts: { semangat: 0, senang: 0, biasa: 0, sedih: 0, gakmood: 0 },
+        percentages: { semangat: 0, senang: 0, biasa: 0, sedih: 0, gakmood: 0 },
+        dominantMood: '',
+        recentQuotes: []
+      });
+
+      const getMoodEmoji = (mood) => {
+        const map = { semangat: '🔥', senang: '😊', biasa: '😐', sedih: '😢', gakmood: '😡' };
+        return map[mood] || '✨';
+      };
+
+      const getSelectedLabel = () => {
+        const found = moodOptions.find(item => item.value === selectedMood.value);
+        return found ? found.label.toLowerCase() : '';
+      };
+
+      const wordCount = computed(() => {
+        if (!pesanAnonim.value.trim()) return 0;
+        return pesanAnonim.value.trim().split(/\s+/).length;
+      });
+
+      const fetchMoodData = () => {
+        isChatLoading.value = true;
+        google.script.run
+          .withSuccessHandler((res) => {
+            isChatLoading.value = false;
+            if (res && res.status) {
+              moodData.value = res;
+            }
+          })
+          .withFailureHandler((err) => {
+            isChatLoading.value = false;
+            console.error(err);
+          })
+          .getDailyMoodSummary();
+      };
+
+      const submitUserMood = () => {
+        if (!selectedMood.value || wordCount.value < 3) return;
+
+        isLoading.value = true;
+        google.script.run
+          .withSuccessHandler((res) => {
+            isLoading.value = false;
+            if (res && res.status) {
+              selectedMood.value = '';
+              pesanAnonim.value = '';
+              fetchMoodData();
+            } else {
+              alert((res && res.message) || 'Gagal menyimpan mood.');
+            }
+          })
+          .withFailureHandler((err) => {
+            isLoading.value = false;
+            alert('Gagal terhubung: ' + (err && err.message ? err.message : 'Koneksi gagal'));
+          })
+          .submitMood(selectedMood.value, pesanAnonim.value);
+      };
+
+      const cancelMoodSelection = () => {
+        selectedMood.value = '';
+        pesanAnonim.value = '';
+      };
+
+      const sortedMoodOptions = computed(() => {
+        return [...moodOptions].sort((a, b) => {
+          const percentA = moodData.value.percentages[a.value] || 0;
+          const percentB = moodData.value.percentages[b.value] || 0;
+          return percentB - percentA;
+        });
+      });
+
+      return {
+        selectedMood,
+        pesanAnonim,
+        isLoading,
+        isChatLoading,
+        moodOptions,
+        moodData,
+        getMoodEmoji,
+        getSelectedLabel,
+        wordCount,
+        fetchMoodData,
+        submitUserMood,
+        cancelMoodSelection,
+        sortedMoodOptions
+      };
+    }
+  };
+</script>
